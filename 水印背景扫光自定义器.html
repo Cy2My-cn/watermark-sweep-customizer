@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水印背景扫光自定义器 — 10秒无缝循环3D透视动态水印</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141821;
+      --border: #262c3a;
+      --text: #eef2f8;
+      --muted: #949eb2;
+      --accent: #e08b4f;
+      --accent-fg: #111318;
+      --btn-bg: #1d2330;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 32px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      user-select: none;
+    }
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .tip {
+      margin: 0;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(224, 139, 79, 0.12);
+      border: 1px solid rgba(224, 139, 79, 0.35);
+      color: #f6cfa8;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .stage-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .badge {
+      pointer-events: none;
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.65);
+      color: rgba(255, 255, 255, 0.85);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      backdrop-filter: blur(4px);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .timeline-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .divider {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px 14px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px 14px;
+    }
+    label.ctrl {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+    label.ctrl span.lbl {
+      flex-shrink: 0;
+    }
+    label.ctrl span.val {
+      flex-shrink: 0;
+      width: 40px;
+      text-align: right;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    button, .file-btn {
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--btn-bg);
+      color: var(--text);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button:hover, .file-btn:hover { opacity: 0.9; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+    }
+    .seg {
+      display: inline-flex;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .seg button {
+      border: none;
+      border-radius: 0;
+      border-left: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 10px;
+    }
+    .seg button:first-child { border-left: none; }
+    .seg button.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+    }
+    .dimmed {
+      opacity: 0.38;
+      pointer-events: none;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1 class="title">水印背景扫光自定义器（10秒无缝循环 · 1080p60）</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <label class="file-btn">
+          更换图案 (PNG/JPG)
+          <input id="fileInput" type="file" accept="image/*" style="display:none;" />
+        </label>
+        <button id="exportBtn" type="button" class="primary">录制导出 10s 视频</button>
+      </div>
+    </div>
+
+    <p class="tip">
+      💡 <strong>省时换图案技巧：</strong>把这个源码文件直接发给<strong>豆包</strong>，让他帮你替换里面的图案（想要什么图案都可以），或者点击右上角「更换图案」直接导入本地透明 PNG，省去从零开发的时间！
+    </p>
+
+    <div class="stage-box">
+      <canvas id="stage"></canvas>
+      <div id="badge" class="badge">10s · 60fps · 从左到右 · 0.5x</div>
+    </div>
+
+    <div class="card">
+      <div class="timeline-row">
+        <button id="playBtn" type="button" class="primary">暂停</button>
+        <input id="scrubber" type="range" min="0" max="10" step="0.01" value="0" />
+        <span id="timeReadout" class="mono" style="width:92px; text-align:right;">0.00 / 10.00s</span>
+      </div>
+
+      <div class="row divider">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="color:var(--muted);">移动方向</span>
+          <div class="seg" role="group">
+            <button id="dirUpBtn" type="button">从下到上</button>
+            <button id="dirDownBtn" type="button">从上到下</button>
+            <button id="dirRightBtn" type="button" class="active">从左到右</button>
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button id="sweepBtn" type="button" class="primary">扫光: 开</button>
+          <button id="monoBtn" type="button">单色: 关</button>
+          <button id="resetBtn" type="button">重置默认</button>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <label class="ctrl">
+          <span class="lbl">移动速度</span>
+          <input id="speedSlider" type="range" min="0.2" max="3" step="0.1" value="0.5" />
+          <span id="speedVal" class="val">0.5x</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">3D仰角</span>
+          <input id="pitchSlider" type="range" min="-60" max="60" step="1" value="18" />
+          <span id="pitchVal" class="val">18°</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">3D倾角</span>
+          <input id="tiltSlider" type="range" min="-30" max="30" step="1" value="-16" />
+          <span id="tiltVal" class="val">-16°</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">平时底亮</span>
+          <input id="opacitySlider" type="range" min="0.05" max="0.85" step="0.01" value="0.18" />
+          <span id="opacityVal" class="val">0.18</span>
+        </label>
+      </div>
+
+      <div id="sweepControlsRow" class="grid-3 divider">
+        <label class="ctrl">
+          <span class="lbl">扫光速度</span>
+          <input id="sweepSpeedSlider" type="range" min="0.3" max="3" step="0.1" value="1" />
+          <span id="sweepSpeedVal" class="val">1.0x</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">扫光强度</span>
+          <input id="sweepIntensitySlider" type="range" min="0.2" max="1.5" step="0.05" value="1" />
+          <span id="sweepIntensityVal" class="val">1.00</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">扫光宽度</span>
+          <input id="sweepWidthSlider" type="range" min="80" max="600" step="10" value="240" />
+          <span id="sweepWidthVal" class="val">240</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">10秒频次</span>
+          <input id="sweepCyclesSlider" type="range" min="1" max="5" step="1" value="2" />
+          <span id="sweepCyclesVal" class="val">2次</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">扫光角度</span>
+          <input id="sweepAngleSlider" type="range" min="0" max="360" step="5" value="135" />
+          <span id="sweepAngleVal" class="val">135°</span>
+        </label>
+        <label class="ctrl">
+          <span class="lbl">背景光束</span>
+          <input id="sweepBeamSlider" type="range" min="0" max="1" step="0.05" value="0.15" />
+          <span id="sweepBeamVal" class="val">0.15</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 【图案替换入口】把下面 DEFAULT_WATERMARK_DATA_URI 替换成任意透明 PNG 的 Base64
+    // （或者直接把整个文件发给豆包，让他帮你替换成你想要的图片！）
+    // =========================================================================
+    const DEFAULT_WATERMARK_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFcAAABMCAYAAAAY2Ss0AAAbjElEQVR42u2cL5SkOtPGWyIjIyMjI5GRyMhIJBKJRCKRSCQSiYxEIpGRyEciv6kK3dPzb/fe++6d+52z2+fU6ZnuaWbmlydVlUqF2+3P48/jz+PP4//BIzO3LDMiy5SQmRAq+4Pk17HNtMiEDkLoKIUKIlNKKy2s1r/k+ud53s4T4tijiOv+e8GVQggpZBCyiFKVENJGrfIgpVb/06DdsptRRsQYFXAExCPgOBTB/m0eSmQMWMhCSVVuxi5QpoOQxUavGa1FruXfvq7IpLC5Dfu+x3GYsK0bgGM7T/xegJN7UDcpnVK63kyxIi82KNNGo4uglVF/1xdb60RZ1jGEDS6vURYd5onEewRyE7+f/yU3wYCbLXc7rIswdoLWblPS/C034QqvmqaPZb3A6wpVPqIqRvTtFNumV6WvfscAJ25SeaVNu9kLcF4EaO03UnCufi46cRNCSxPqdoaxM0pdobYTajujshMq129l0SqfN78h4Ft2U7pWJh83gmvdwYCNccFo8xemtBRS2ujrFZqgKo/FDQiux1BMaOwMb7vZ5e3v5x4YjyxuJh9UXoRIcJOLWKI2nZLix2maEFpI5SK5Fp1P6LUFvMfpPeBLRN/G2TWmseV//486k99ybYQWSighyb4pTVNCKReSe0iAtWmDUuUPFSekE0LVURcEd8Sgc8A5hvtk4fT+v1OuECapQJK3M0FLHbXUwUgtvsc93G5KeWXyIT65h6jzVn0lXp3dblI5JXWX4JoBvTTYjMVRvAEcT+/V6f33gzXK3KQ0SggTMmFiJgyUsrC2jMbWShWTMG4UrhxE045iHIfbeR63fVtFU9dCScpgMyGyTEiR/Q/qFUIr+1Bv7ihFc0FqLaaw3LpxFu0wv+bNtIQWOigzgOAq3aEVGkEVOJ3//6FeJY1QksDmyFSZTBbIpIUwdVR2iKYYY1GOsWqmYMtZVe2iliWEum6iMXl8WRVEWn1lVDhgyP9g9pAadalyO17q3UH+VBmnXDWoflzmbpzVvMe72qlOEVU+X3AbdMIg2g9g/zv10vjTep+ACl0h0zUyVUPICkI4ZIJeb6CKCapYIIsQpZ2iKQYUvkfTDqibDrl1kFIzZJEJ9c+CWy609oHTMreBZpFxTVS2j+MU0E/zVvhSPRZnmY7ahgtujVFZwH0K979RbxKbjkI5hitUDaMG5HpErgYY1UJJD0lKViVkPkAWM2SxMGwy7Wa4JqBqRxjrIZXZhNRKUjXhb7gK+knKHKw/Ii0qMqGh8ga6mFC3C7qJ8uB8M7ZQmdDqxnCXBFeVCLn7CizO0sez8upsv3NRccHNCK6qoFWLXPewuoc3HWpdo9ElGu3glYWSOWggZN5BFfMFOEC5AO0DinaFqUdI46KUVAWTP1SxVPKWeydsVQnx4l+1qZUt1qhMC207HjhN13Z07QXdMKFqhpgXVZTKQuoSKh+hdYvJ1th9hehrTsWewOKsSpx1uZ11qc62/F7l3t2CUR3DJbC98ehNwTZcz72xKFUOJQwVXVjJ6qHiBFn5AFPNULaCkPlGoYpSO/PkjI1zol830UyTKqo62KqJwhSRqmW5W5F7sh3WA7Y8kZcRytToh4hpBuZwYA47un6GcxW0KXkJnRcriiIw5AdcAttUCXJThrMtxTfDtQz3rtzKtBdU+wbwcAFutUUhDCQZuQs7vgJ+KJlcxgCpXVSk4kwqbQtR9b1ydR26sMd+Qyz7FcYvMEWA9RFFecL6y9xl/P3B77nqRFGl57IB2u5AP2woqxYqb0EFoVB2QFmmRUVdvcLtqngOtTqX9hsCWoJLaRjDVaq54DZfwLVopEYtFCqhUQqNXGhIkUPqCtJOHyArt0CainxxtGUVCeqwHii7iNzHpE62861dYIsns++s8CdcecJXgK8jfB3YnVTtimnYMNcjDoJcXm6irXBOTTjnRnxHtkDqVRzUCI5OcMsfwG2VYbDPRpAtK9nyNe6QU+CjdKlF1Y3oQ4TvI6vQOiAvDphi49Ij5bcEi819DvcZ8uN7D+R2gbEDF3A4V/YRXX9g3Q7M84a5GRgyK3hq4jk135U5yCtjKCF1nXyuJrfgnnzts1l0L0vNWr6FXGYKniI85cziyi5MA1vUaPoFrtmQe1ogEFS8ZBY7F1y0HZPlIy9934D0PzdSvTYdDA2inag2kQaqPFHWwLQA235g6kfspOKmimgq8c3pmE9BTXcodIfOuHfB7KOR7/XCwGYKJlPQmYbINLJMc/rmfA9Xbsg5d01Q72bsCk0BkTKPvIfKB5h8QOHwJWD3KWDA5BMPDu1ukFF1ja/jwZ9p2hNhBcISMFZVHAr3PXBpq4RWO7RKu/tdSsUaU34J9Q7WSgMhdErPTANp2rTwkA7WLalOy7WCuz0DjgmuaS5r2QjI3TXczd2NAeOt8aBtDJVmHvl+WyzX++cFOMKXEd3IriIuW1RN14mmKf9tuFQbECHLFJ5dQ6mbT5U7XGA1Q/WQec9GKzlK6ejzpEqCl+xzuORzLUNpIOk6lLPqmkG8AgaKAhdg+vrg5wSOvk5WuIMHhq6jdAnndw50rjx4kCmNk9JBmwaFX9BPR2z7MdRdr8qh/zc9Lu8MKFavTCs1SsotFUOeXAMFs3uAK64E/gGWahLC8vTOi/0JbLy+3z/AthcUSzsQDMYxmMLvKHx6z5cHyvJgqH0LFDbCu4i6Bkr6GRtRFDFdx65QukJuyRVRSkcDVyHLJG63DLeb4JWcyXvYYkbZ7qj6OVT9KP5l9QohMvlIye7qrV6WxM+qJT/sTHqfl8Kmuwo9BQeTtxB3GBu4qCJpkUKqViUrlQNQPiLPF1i7sYIp4lv2lTsKKt4QtGLHNB1w9NwDfXegdDvGEego9aLMwO4JMNuKwtG1Ztq+R5YJ2JyqfAWkVBwHCnIZbmfll+0RyzaKfzlfEA/13gMbqbfQLau30gVDNRx8hlc3QH5aeV4AcNB6AqtNz/+MovdNi5xUnbesTnJBpCQKfJrSP7swyGewBK2sKJU6eFW2hhMxngx220703Y662lHQ4BBgmz6Tm4V/r9GGgdb1y7J4j1iW8DKQDko5HgB2K/6IhY/iGxIyqqqqwGnUQ70dSl0m/8pL5JqN1UoLh7yGoeXqM1ie6huryPudA4nnqT1DSsqFBZSUMFqzCSHZH+b5DFvsF9ikxHEApgkATpxnsvvXB4OOGMcjAc435GaFktXL7y6wbxvGcYQ2Ofq+p4tg23au4JFrIN9OcJ37BrhaSsocLvWWb9KySjsYoS//JRmsKnoYv70Ba4vLV/rkK6/FEQpapUkNlxsMXYtxGBBjxL7vqKqKpy8DtisDJlhNE7EG4HgC+94INKm5qXcU+QZP1bRMQimFEAL/DudLaG2wrSt/ZiYFGwfvNngfo/dR+fIQzkdRVquou15kIhe3m/716qVernsh5+57nW65MpZLg0warhkQWFM8g408pd0D7rW8p6KLsqhdjn0NaJsaR4yspGEcICUN2I3dBLkIZ1f0/YGhiziOr8E+2x5PdC1N9YYHiq5nrX35/TWEUPxaXdXAceA8DmxlhcpNqKoddYNIVlZHrJs9Nv0UtfFBCPtrFa2VvFGZMBP6oV7yvQTYSK5yQbkepvwcbIIb3yi3Kma02iCuC7ZthdYa0zRgmmYopS+wycgX2xf3EBZS9XuVAnHfgG3FudHzhiPuj/djPF6UXzxdL4OgWrSmAfTIjUGknz8OHG2L1vcYxoh5Afv0fgDaHuhGYFz2OC6rGsP8L6hXknpffa9SVfKxRctgtdsfcF/B7pcfS0aAq/JA+5IabVQ0OSgwzexzhSA3kEMIwxCyJyDG1JjnCDyDpek8zehtjqOxONscaHJMtU9qJB98HKzWLMuQZbfkHvKRg602I7TKeXDOY8fRNBjrEWO3oGsCnN+uYJoCqq8P9MsexrCR1mjz9hftq5F6nzKHTPoreDXQfuXKP9kdbllFVPWBsk5fpwAWUZYRVRnR2B572+JEgkvBjEqVNh/ZFyuVw2rFwCl7yHPLKvzoX4F1XbGNA/amwNE6HNv6eJ/gOueQG4Gm0S+rwxK5C7AlLWhm5HmFfVuBfcXRt9inEZhbxKFFUy6cQaSAmjqAqvGMw7wYY+ysjVVKmV9Vb8ho4RZumXpkBQnsdtkz3P2yiLqJaLuIgYraY8TQ76j8gNB1DHfdKKJbFLZHVe+oKJEvByxTDl846IKS/JwD0ddBDFiXBfuygEPa0+uUFRRWY1sV+rmDqwLKckZdjmirHkObbBtbnGOFc2xw9g22poX3a6qoXYse1wBbROz6AQRY/qpWA8GApSHfK/OKwaoH2GRU1SK7r8A4ytMf5Xb0fkYsG8SmQxgmhGli/7hvlJv2qMoJVU0BZeTv+6ZEVztUvXtZunpW4Y8CGCn72PcPr9PnKBOZhxZd12PoJuzLjCPMQJhxrBMwdTg7Kj9SfbcG2haxHzD2K3y1M2D+n9yOsjuw7IjjvJjCOmH+V/UqpanOq4RQmzAeys9pp4E2A6mSxUZw70a5YzICXBcL72OdtI9VVjj7jqfv3I+YuhF7CDgoGO3PtmJ6WR3UTY1lnpEyW/wAbrxcwtufAWUhy8JB79gCsM44hwbnUOPsqwS1JbCX1SVvA6H0WF8yi77f0fQHL8HvgPMmog9H9GUdjLH/vFnbKHlTUikp9SZ0Ael6iLyBYriB7RXwyoVuBszL17SMDb7DSXtYNU25AScl8HWDo+0QuwGxG3EMI86w4NwCzn3FGTfggkw+MS4LtnHkQcDz1D+BPZL7adCVDvvGvbgpk4gRY9thGfqUUdB16fpzn0C2T9ZcWz8MN+21bc6j9AG+2tANEa6JMG6DpN2UakE9BOjcbdRE87M+tg+PIjc3o7RSUm+ZTJmBLDpWLm/ZUDc4w73bBblYryrYxn4rtgMwTkDTJfXejXYCqirtaZG1Dc55fMB9NsSNFdzVJcah5wUApXG04qLVl8kECrKXFV5Pi5JxZH9Ln6GZAE7ZAs6px7mMOMfuAlwlu8Ot0t9FOePiajgKgGQ+oGw3+G6H9DMEzd5qhik7KG3D3/a/1IRntAmCwTZQ5QjpJ4h8gKAidD5/AjgZ7br6ivatVuxVg8OVOO/mL6jkIggwbxjWOKcxKesd2GQ7JbWcOg1tC680rJQohESVKfSZxvCyJO/LEiEsDP+4PsOfZcArRT6cM82eFmfXPMG9u4UEmLaAWk/ZS+AMg9I34xbk9YqiDZAlwV0gy4lq19T2pVKnxV9yB/omhVZCmiiLGrpZGGxGxW+qauUTVL5ccMn33i2NdNttqJqA0s9Yi5LhHq4C77NUdQJ7h0xgaeqG+VPV3uGeR0yrqWlikEOmMBDUTGMkEwZT06Y8F5cdkQHjcjMMmAZwmTh4sVqf1VvTKqfCUnVwnv6X9QFXUWXNjhDFwCwYbh0gip4yKHYPeV78hSBGbZxSB5l76C5A+BE30+BGhRqq8JsxKZfVOz8A+zKg6ymFmWGKheukg+swlz1C2SI6Wv9WyQf79I+g62i/5SdgL7g4ENcVozQX0AssK9cgUImMfTIecO+q/wCYBpMA1+Ub2+oOVUWugMCuMNQWwBurE4QdIGzPcFW7scl64V46pfPZmJ8skVXaBVZCF1G38wW2fYWrW0jan2L1TpCXe/BVYLXSxiABJ9gM2C1oXYet8KxgsHkcvsLR9ekf3bevwcZXsASN6hCr89hsgVnlDJgVLA329Z4xXNnFHfAHBT+5ia5NGUJVYms61DT1eZ9v4wqf5rYAatlKblGxO5ihaNu+26GaQHBjUq79C83HOg/6Jd8UbngFa5rLJYzsFthM+tpVBHfmPi7eRr+ruUjm3ITVesQi2V6U2PuJ6wE/hvoE9soSaNqvTcNB5/AewdgE2FhOvV5TsWfAB41KsoeSnxS9Buzzgrbb4arI3T0MljIDagmwEyuWTJUzdLsxWIZbkd+1dFDxx6rNhbhRm6Ysmki+5BkswzXNFdB6ZLplFefFAFcS0CGBtwT47i5mhksKbooeIfcItsRQz1jn14Dzwe5Q34DF64qMpn+VAuJBKn5ZzU1186grvAF8QU6PI9nxZDg4fRvmA81woKh2rvBpt3JWRI2G7A6KV9N31bYbhPFRyFzJTP40kAmt8jkz9Qewr9ZekDsI08K4kbd32BfnnwAuEuDcLSiprFcuaNodCxVjYnyF+N7uQekB9hVw3HcEf3XOlCU2X2IL6w9WcXgm/OFBiIcF8E2ErWIC6xJYWjAR3ORn15QpkHo7ynlph9kG6mv+efql6NBdrjJZxDvI93ApY5AujWB27UTQFg+pWDDk/tV13F3EA3BA4Tc0LW2zHDji8Ta6f7CPYO/qHfsJq09gh6ZnEX5Zf/go4bdwD2CYkRYKVDNx6wU2uYOMhGQ7zhBYsXW4uwNuj9V/dRkss9cC+UfALace0o8pLVOpOTp7A7i9AF8qpuDH7UwzR16KwlQxo4JO3F+nZrK7n8QbsM8v3oFR10w/UHayYF72NyXJj1DvF8J7B8G/nv6MZgSK9rjcwZIUm7e8GXCjAjvtvJiSAxiZ0C5m2d88q0ynGmh7RwhamT0DbpHlLYMl5XLX+QdrPlHx8ACc1LvC+g1tH7HH5O+SPfh+/XhHnj5PkIGfKfatX3gGS5Mn7EA9HtxdSaVUoampxXHztnY18rpHXpHbKyCoFVY7XplpnYt/UAUjwOoVsE4+OKOp4cc0RWwLVQ5pdK9M4g754SpMe+XFbwGTeq9uF65oxecYg8/tI+hXcD8E+xnUJ7B7JJdAdQP2nyiqBvW4oJ1XjGHDMNOqbIYfAly/MGxeXKm/uGj4oq2J0jIqSmxUw71RG//lEngzsp6gPGUOKYtIgD+qOUHuUsMIF3ySe/DNjmmJrDxSIBWw4rtA/nPYn0z9d2CPL6DewYbtgK+oecUz1G7ZMIQdY4iY14iwRT4iMKw7ujUyZJW7KKRS/9semkxVMVqt0dEpkdeQfmCwpplTlcx2T+r9DO6zilOwY//rV9T9hrBGbNvxgLynJOIB+yt7Bf/WKb+Gw8+B3qHS76KZM0wbT/9mXNAvG+2XYQk71jXVm+MeeQueqm/7cWB5cUWuGSGk2qSUytr8nwOmDELT+TLq2xVUevR8zoHg6nKErij16lKAM3ef2/BhlUxVfLYiI9Xz0jk15/EZCjvCVoH/uSVEhrxekBn0E+wf2Y8G4CPQ1D5Kg0m/b142Vq2re1R9KiPSa5Hu07BuOMk2yr3jI6uhMRyXDdoUtLka6N4Qv6oDMhXNlYUuk2u4w73nvXew3JSnqBGvgLIltPW8j0VmKDDQWYq8RdksGKcNEylmiQhPoBn2E/A7mO16b316/csB2PH4mfWCSoM5TAHeV7xDEZYV67phXigWLFw35iX5dsG9p4tnmgt0/iIvWggpI3Ut/pqdYM4mpFLciWOi5J2Jjn2vLPoLLKnVMsSmH+HaCc0Y0M8rB4dxDhjmgKYbqHUfOq9RtwHDuGGcdkzzzqkVAbgbAXm2x3trsrAe7DvvwO8Dk2C+Ap2XyINIs4UOpox9jy0E7GHlglDcNm5MAa0QES9LUJMbp0GKnP4Zmq2ZjNcu2K86wioJMCVsSmQJMp9b43vVlKzWqh956lTDgm7eMCwUICiAbTztlkBKpXy3Ax1x0rZB0wX048aQh2nHOCfQbMuPLEGbnwaDQV4waaDoGnQ9um4/bWi6Bd577GHh7SEu5FCd4XiG+Qr14J2NlNnQ7+PlPmVHmYq3W/br259kJvgGEtlNMuQbtZxmMtq6R08gw4Z2Whns9A4sRd+ym9C+LIvqduD2otxWaHqalhtbPxKIBORnNs4f7fX9jYH213XbYYOve1Yt71LcVXq+VejdKBjOITWHdMPBS2RtZ0iKKb9auZ9CzoSgQmVRNaqnTu39YBdAUOl+M2vY2K+Fy6f145I2JmnHYFsR5gm5yVG4jgETgPaC8Wz9w/aPNl027h8+1z5Z2QUYWyIsc1LqeXxqaR8OWAJQtyeK+uQzHLQhQHk7B+pM/Ltwnx/xPMVxnpFGm1KZg6Iu+bPL5jkwWIJ6bpddLUl927CLsK5H3QU0w8bWjh+t+8IePzO82v06NSm2DRxEqVdtXeZ3ir0MSa0hUEvTmcD6E7k7uTdDUZmVVqDUX0wbClJ9E9wD4sAZOeOkCLvHFHVpJ5daOKdwReL91cjXbRv6toXIJLejmqJF2S6o+/UB5719BvC9EdCa1DpssPXE5zSoX4zObXRt+0a5uKBSPLuD9dXrGTiCSy0EUneXSzCRToNqbb6F7W3bIWI8YzzOa/10Ptad55XJM/RHaTEtAfaNGvY63Ahulo5WKePhqhFVFxjyw4a7bT+0ik5RDiuKjg4WdpwaEhBuyxIqGmM5/brXdwnqPF9qbU748vWMG5824gMx86Xa8vK32fedfF9XiHU947iwN+BWzjlQBevk9k8c7wur6XXya7aYwO1SmeE/nhVG7f95BVdPKNvAoNn69aMNK8Mkc31A3kygzVVqC7hllI9SZqPUda8NRXCcH3jXn6DSc1V/PFSY4L66A1atMORvA13o2+D2A0Q3nLHuANrF6cd05mteTm6tJ0VTc/L9ed1OTPOJqgF3HhLY6zBIpK/vx6xIdZSu2XJg0J4KKWQN2cTLUVtR8zVtQzkIqZEJSev/qJTh0/J0g0NqKky9bzfB6qXdav96rPX9cdf8Uq3OwxNYakvNYpbdFB1v+LZH3UDUzRnLmg45pz+Yvm77BDisCeaynBimNP3SPwUoPXCT3+2Wbek2pSm9u3H3uriAy8jQBJ2TU/x1svS9VDoqnUet70DpzgJG5PZt9UobTa8HOkpFHUL5HeQbQzrLQUX/C6xgsCJKKYNS6ntvhlG3EFVzxuLdCXMCSCCrJkVfAu7Kp2BB00537BNvNzqArK473Shq1Uww0x1HxNeWiaROI2iL21r35d9JxRatU5sWnSgigKTi1363wK8p3UOqtOrkgc/Exu1ztDmu9beyvdFtEqoGb+E+HXy+nyx/c7zfIQUK1XxIyrXWQikdhKQ7lspfqhSa0URJab0JOviiKijT852d6DmptYQQlv8uIQTft+f2Xz18OQhXzpGP9H9yZP+jEdgFUrU85YSQUT4VQkgdpBICK+Svv6+ZzRUrWClFbiS5mCy5GZotUsqY3qOb/1A4/A9vpmcLJ2xRBQ4U7seA83tqQ2CpWz2TUSv160p4f7VWYjQBplONggJdOqFLlgkp6e45UuTmvxPs4+Ec+bJCCVVutP7mM2jvlEpQqQuSUxvyZ3SGLZMbTTm+b64xtz+PHxQmM5ErIV2g+zDmxR7zIvKzyUPUZoxK91HIKvKtB/j2WJn6w+3vbHGKXOh8EsauIi92fqbvle6FVI0Q0osskzwdpfxzR/g/jz+PP4/f4vF/CSERvkX3d+cAAAAASUVORK5CYII=';
+
+    const DURATION = 10;
+    const DEG = Math.PI / 180;
+    const DIR_LABELS = { up: '从下到上', down: '从上到下', right: '从左到右' };
+
+    const state = {
+      playing: true,
+      elapsed: 0,
+      lastTs: null,
+      perspective: 2200,
+      rotateX: 18,
+      rotateY: 0,
+      tilt: -16,
+      catHeight: 82,
+      colGap: 214,
+      rowGap: 118,
+      rowsPerLoop: 13,
+      colsPerLoop: 7,
+      speed: 0.5,
+      liveCycles: 0,
+      scrollDirection: 'right',
+      watermarkOpacity: 0.18,
+      depthFade: 0.18,
+      monochrome: false,
+      sweepEnabled: true,
+      sweepSpeed: 1.0,
+      sweepIntensity: 1.0,
+      sweepWidth: 240,
+      sweepCycles: 2,
+      sweepAngle: 135,
+      sweepBeam: 0.15,
+      recording: false,
+    };
+
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const CANVAS_W = 1920;
+    const CANVAS_H = 1080;
+    canvas.width = CANVAS_W;
+    canvas.height = CANVAS_H;
+
+    const playBtn = document.getElementById('playBtn');
+    const scrubber = document.getElementById('scrubber');
+    const timeReadout = document.getElementById('timeReadout');
+    const dirUpBtn = document.getElementById('dirUpBtn');
+    const dirDownBtn = document.getElementById('dirDownBtn');
+    const dirRightBtn = document.getElementById('dirRightBtn');
+    const speedSlider = document.getElementById('speedSlider');
+    const speedVal = document.getElementById('speedVal');
+    const opacitySlider = document.getElementById('opacitySlider');
+    const opacityVal = document.getElementById('opacityVal');
+    const pitchSlider = document.getElementById('pitchSlider');
+    const pitchVal = document.getElementById('pitchVal');
+    const tiltSlider = document.getElementById('tiltSlider');
+    const tiltVal = document.getElementById('tiltVal');
+    const sweepBtn = document.getElementById('sweepBtn');
+    const sweepControlsRow = document.getElementById('sweepControlsRow');
+    const sweepSpeedSlider = document.getElementById('sweepSpeedSlider');
+    const sweepSpeedVal = document.getElementById('sweepSpeedVal');
+    const sweepIntensitySlider = document.getElementById('sweepIntensitySlider');
+    const sweepIntensityVal = document.getElementById('sweepIntensityVal');
+    const sweepWidthSlider = document.getElementById('sweepWidthSlider');
+    const sweepWidthVal = document.getElementById('sweepWidthVal');
+    const sweepCyclesSlider = document.getElementById('sweepCyclesSlider');
+    const sweepCyclesVal = document.getElementById('sweepCyclesVal');
+    const sweepAngleSlider = document.getElementById('sweepAngleSlider');
+    const sweepAngleVal = document.getElementById('sweepAngleVal');
+    const sweepBeamSlider = document.getElementById('sweepBeamSlider');
+    const sweepBeamVal = document.getElementById('sweepBeamVal');
+    const monoBtn = document.getElementById('monoBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const fileInput = document.getElementById('fileInput');
+    const badge = document.getElementById('badge');
+
+    const catImg = new Image();
+    let monoCanvas = null;
+    let shineCanvas = null;
+
+    function buildMonoCanvas(img) {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d');
+      g.filter = 'grayscale(100%) brightness(1.12) contrast(1.08)';
+      g.drawImage(img, 0, 0);
+      return c;
+    }
+
+    function buildShineCanvas(img) {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d');
+      g.filter = 'brightness(1.8) contrast(1.08) saturate(0.75)';
+      g.drawImage(img, 0, 0);
+      g.filter = 'none';
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(225, 242, 255, 0.55)';
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        monoCanvas = null;
+        shineCanvas = null;
+        catImg.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function renderFrame(progress) {
+      if (!catImg.complete || !catImg.naturalWidth) return;
+      const source = state.monochrome ? (monoCanvas || (monoCanvas = buildMonoCanvas(catImg))) : catImg;
+      const shineSource = shineCanvas || (shineCanvas = buildShineCanvas(catImg));
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      ctx.save();
+      ctx.translate(CANVAS_W / 2, CANVAS_H / 2);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      const d = state.perspective;
+      const rx = state.rotateX * DEG;
+      const ry = state.rotateY * DEG;
+      const rz = state.tilt * DEG;
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+
+      const m00 = cz * cy;
+      const m10 = sz * cx + cz * sy * sx;
+      const m20 = sz * sx - cz * sy * cx;
+      const m01 = -sz * cy;
+      const m11 = cz * cx - sz * sy * sx;
+      const m21 = cz * sx + sz * sy * cx;
+      const dwDu = -m20 / d;
+      const dwDv = -m21 / d;
+
+      const catH = state.catHeight;
+      const catW = catH * (catImg.naturalWidth / catImg.naturalHeight);
+      const halfCatW = catW / 2;
+      const halfCatH = catH / 2;
+      const colGap = Math.max(catW * 1.15, state.colGap);
+      const rowGap = Math.max(catH * 1.15, state.rowGap);
+
+      let offsetX = 0, offsetY = 0;
+      const baseCycles = state.scrollDirection === 'right' ? state.colsPerLoop : state.rowsPerLoop;
+      const activeCycles = state.recording
+        ? progress * Math.max(1, Math.round(baseCycles * state.speed))
+        : state.liveCycles;
+      const fractional = ((activeCycles % 1) + 1) % 1;
+      if (state.scrollDirection === 'right') {
+        offsetX = fractional * colGap;
+      } else {
+        offsetY = (state.scrollDirection === 'down' ? 1 : -1) * fractional * rowGap;
+      }
+
+      const halfPlane = Math.abs(state.rotateX) > 35 ? 2800 : 1920;
+      const minCol = Math.floor(-halfPlane / colGap) - 2;
+      const maxCol = Math.ceil(halfPlane / colGap) + 2;
+      const minRow = Math.floor(-halfPlane / rowGap) - 2;
+      const maxRow = Math.ceil(halfPlane / rowGap) + 2;
+
+      const sweepCycles = Math.max(1, Math.round(state.sweepCycles));
+      const slotPhase = (((progress * sweepCycles) % 1) + 1) % 1;
+      const slotSeconds = DURATION / sweepCycles;
+      const desiredCrossSeconds = 2.2 / Math.max(0.1, state.sweepSpeed);
+      const activeFrac = Math.min(1, desiredCrossSeconds / slotSeconds);
+      const sweepPhase = (slotPhase - (0.5 - activeFrac / 2)) / activeFrac;
+      const inSweepWindow = sweepPhase > 0 && sweepPhase < 1;
+
+      const sweepRad = state.sweepAngle * DEG;
+      const sweepNx = Math.cos(sweepRad);
+      const sweepNy = Math.sin(sweepRad);
+      const widthScale = Math.max(0.25, state.sweepWidth / 240);
+      const coreSigma = 52 * widthScale;
+      const haloSigma = 155 * widthScale;
+      const bandHalfWidth = 340 * widthScale;
+      const cullDist = 480 * widthScale;
+      const cornerMax = 960 * Math.abs(sweepNx) + 540 * Math.abs(sweepNy);
+      const sweepSpan = cornerMax + bandHalfWidth * 1.35;
+      const clampedSweepPhase = Math.max(0, Math.min(1, sweepPhase));
+      const beamCenter = -sweepSpan + clampedSweepPhase * (sweepSpan * 2);
+      const edgeWindow = inSweepWindow
+        ? Math.min(1, Math.min(clampedSweepPhase, 1 - clampedSweepPhase) / 0.06)
+        : 0;
+      const sweepEdgeFade = edgeWindow * edgeWindow * (3 - 2 * edgeWindow);
+      const effectiveSweep = state.sweepEnabled && inSweepWindow ? state.sweepIntensity * sweepEdgeFade : 0;
+      const beamFactor = Math.max(0, state.sweepBeam) * 2;
+
+      for (let row = minRow; row <= maxRow; row++) {
+        const v = row * rowGap + offsetY;
+        for (let col = minCol; col <= maxCol; col++) {
+          const u = col * colGap + offsetX;
+          const x2 = m00 * u + m01 * v;
+          const y2 = m10 * u + m11 * v;
+          const z2 = m20 * u + m21 * v;
+          const w = 1 - z2 / d;
+          if (w <= 0.18) continue;
+
+          const screenX = x2 / w;
+          const screenY = y2 / w;
+          const approxR = (Math.max(catW, catH) / w) * 0.85 + 32;
+          if (Math.abs(screenX) > 960 + approxR || Math.abs(screenY) > 540 + approxR) continue;
+
+          const invW2 = 1 / (w * w);
+          const a = (m00 * w - x2 * dwDu) * invW2;
+          const b = (m10 * w - y2 * dwDu) * invW2;
+          const c = (m01 * w - x2 * dwDv) * invW2;
+          const dm = (m11 * w - y2 * dwDv) * invW2;
+
+          const depthFactor = Math.max(0.45, Math.min(1.15, 1 / w));
+          const baseAlpha = Math.max(0, Math.min(1, state.watermarkOpacity * (1 - state.depthFade + state.depthFade * depthFactor)));
+
+          let lightLevel = 0;
+          if (effectiveSweep > 0.005) {
+            const proj = screenX * sweepNx + screenY * sweepNy;
+            const dist = proj - beamCenter;
+            if (Math.abs(dist) < cullDist) {
+              const halo = Math.exp(-(dist * dist) / (2 * haloSigma * haloSigma));
+              const core = Math.exp(-(dist * dist) / (2 * coreSigma * coreSigma));
+              lightLevel = effectiveSweep * (0.32 * halo + 0.68 * core);
+            }
+          }
+
+          const reveal = Math.min(1, lightLevel);
+          const extraGlow = Math.max(0, lightLevel - 1);
+          const finalAlpha = Math.min(1, baseAlpha + (1 - baseAlpha) * reveal);
+
+          ctx.save();
+          ctx.transform(a, b, c, dm, screenX, screenY);
+          ctx.globalAlpha = finalAlpha;
+          ctx.drawImage(source, -halfCatW, -halfCatH, catW, catH);
+          if (extraGlow > 0.015) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.min(0.75, extraGlow * 0.6);
+            ctx.drawImage(shineSource, -halfCatW, -halfCatH, catW, catH);
+          }
+          ctx.restore();
+        }
+      }
+
+      if (effectiveSweep > 0.005 && beamFactor > 0.01) {
+        const gx0 = sweepNx * (beamCenter - bandHalfWidth);
+        const gy0 = sweepNy * (beamCenter - bandHalfWidth);
+        const gx1 = sweepNx * (beamCenter + bandHalfWidth);
+        const gy1 = sweepNy * (beamCenter + bandHalfWidth);
+        const beamGrad = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+        const outerA = Math.min(0.45, 0.045 * effectiveSweep * beamFactor).toFixed(4);
+        const coreA = Math.min(0.65, 0.095 * effectiveSweep * beamFactor).toFixed(4);
+        beamGrad.addColorStop(0, 'rgba(130, 190, 255, 0)');
+        beamGrad.addColorStop(0.32, 'rgba(130, 190, 255, ' + outerA + ')');
+        beamGrad.addColorStop(0.5, 'rgba(235, 248, 255, ' + coreA + ')');
+        beamGrad.addColorStop(0.68, 'rgba(130, 190, 255, ' + outerA + ')');
+        beamGrad.addColorStop(1, 'rgba(130, 190, 255, 0)');
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.fillStyle = beamGrad;
+        ctx.fillRect(-960, -540, 1920, 1080);
+        ctx.restore();
+      }
+
+      const grad = ctx.createRadialGradient(0, 80, 240, 0, 0, 1220);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(0.78, 'rgba(0, 0, 0, 0.06)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(-960, -540, 1920, 1080);
+      ctx.restore();
+    }
+
+    function updateTimeUI() {
+      scrubber.value = state.elapsed.toFixed(2);
+      timeReadout.textContent = state.elapsed.toFixed(2) + ' / 10.00s';
+    }
+
+    let rafStarted = false;
+    function tick(ts) {
+      if (state.lastTs === null) state.lastTs = ts;
+      const dt = Math.min(0.1, (ts - state.lastTs) / 1000);
+      state.lastTs = ts;
+      if (state.playing) {
+        state.elapsed = (state.elapsed + dt) % DURATION;
+        const baseCycles = state.scrollDirection === 'right' ? state.colsPerLoop : state.rowsPerLoop;
+        state.liveCycles = (state.liveCycles + (dt / DURATION) * baseCycles * state.speed) % 10000;
+        updateTimeUI();
+      }
+      renderFrame(state.elapsed / DURATION);
+      requestAnimationFrame(tick);
+    }
+
+    playBtn.addEventListener('click', () => {
+      state.playing = !state.playing;
+      playBtn.textContent = state.playing ? '暂停' : '播放';
+      state.lastTs = null;
+    });
+
+    scrubber.addEventListener('input', () => {
+      state.elapsed = parseFloat(scrubber.value) || 0;
+      const baseCycles = state.scrollDirection === 'right' ? state.colsPerLoop : state.rowsPerLoop;
+      state.liveCycles = (state.elapsed / DURATION) * Math.max(1, Math.round(baseCycles * state.speed));
+      updateTimeUI();
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    function setDirection(dir) {
+      state.scrollDirection = dir;
+      dirUpBtn.className = dir === 'up' ? 'active' : '';
+      dirDownBtn.className = dir === 'down' ? 'active' : '';
+      dirRightBtn.className = dir === 'right' ? 'active' : '';
+      if (!state.recording) {
+        badge.textContent = '10s · 60fps · ' + DIR_LABELS[dir] + ' · ' + state.speed.toFixed(1) + 'x';
+      }
+      renderFrame(state.elapsed / DURATION);
+    }
+
+    dirUpBtn.addEventListener('click', () => setDirection('up'));
+    dirDownBtn.addEventListener('click', () => setDirection('down'));
+    dirRightBtn.addEventListener('click', () => setDirection('right'));
+
+    speedSlider.addEventListener('input', () => {
+      state.speed = parseFloat(speedSlider.value);
+      speedVal.textContent = state.speed.toFixed(1) + 'x';
+      if (!state.recording) {
+        badge.textContent = '10s · 60fps · ' + DIR_LABELS[state.scrollDirection] + ' · ' + state.speed.toFixed(1) + 'x';
+      }
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    opacitySlider.addEventListener('input', () => {
+      state.watermarkOpacity = parseFloat(opacitySlider.value);
+      opacityVal.textContent = state.watermarkOpacity.toFixed(2);
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    pitchSlider.addEventListener('input', () => {
+      state.rotateX = parseFloat(pitchSlider.value);
+      pitchVal.textContent = state.rotateX + '°';
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    tiltSlider.addEventListener('input', () => {
+      state.tilt = parseFloat(tiltSlider.value);
+      tiltVal.textContent = state.tilt + '°';
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    function updateSweepBtnUI() {
+      sweepBtn.textContent = '扫光: ' + (state.sweepEnabled ? '开' : '关');
+      sweepBtn.className = state.sweepEnabled ? 'primary' : '';
+      sweepControlsRow.className = 'grid-3 divider' + (state.sweepEnabled ? '' : ' dimmed');
+    }
+
+    sweepBtn.addEventListener('click', () => {
+      state.sweepEnabled = !state.sweepEnabled;
+      updateSweepBtnUI();
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    sweepSpeedSlider.addEventListener('input', () => {
+      state.sweepSpeed = parseFloat(sweepSpeedSlider.value);
+      sweepSpeedVal.textContent = state.sweepSpeed.toFixed(1) + 'x';
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    sweepIntensitySlider.addEventListener('input', () => {
+      state.sweepIntensity = parseFloat(sweepIntensitySlider.value);
+      sweepIntensityVal.textContent = state.sweepIntensity.toFixed(2);
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    sweepWidthSlider.addEventListener('input', () => {
+      state.sweepWidth = parseFloat(sweepWidthSlider.value);
+      sweepWidthVal.textContent = String(Math.round(state.sweepWidth));
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    sweepCyclesSlider.addEventListener('input', () => {
+      state.sweepCycles = parseInt(sweepCyclesSlider.value, 10) || 1;
+      sweepCyclesVal.textContent = state.sweepCycles + '次';
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    sweepAngleSlider.addEventListener('input', () => {
+      state.sweepAngle = parseFloat(sweepAngleSlider.value);
+      sweepAngleVal.textContent = Math.round(state.sweepAngle) + '°';
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    sweepBeamSlider.addEventListener('input', () => {
+      state.sweepBeam = parseFloat(sweepBeamSlider.value);
+      sweepBeamVal.textContent = state.sweepBeam.toFixed(2);
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    monoBtn.addEventListener('click', () => {
+      state.monochrome = !state.monochrome;
+      monoBtn.textContent = '单色: ' + (state.monochrome ? '开' : '关');
+      renderFrame(state.elapsed / DURATION);
+    });
+
+    resetBtn.addEventListener('click', () => {
+      state.speed = 0.5;
+      state.watermarkOpacity = 0.18;
+      state.rotateX = 18;
+      state.tilt = -16;
+      state.monochrome = false;
+      state.sweepEnabled = true;
+      state.sweepSpeed = 1.0;
+      state.sweepIntensity = 1.0;
+      state.sweepWidth = 240;
+      state.sweepCycles = 2;
+      state.sweepAngle = 135;
+      state.sweepBeam = 0.15;
+      speedSlider.value = '0.5'; speedVal.textContent = '0.5x';
+      opacitySlider.value = '0.18'; opacityVal.textContent = '0.18';
+      pitchSlider.value = '18'; pitchVal.textContent = '18°';
+      tiltSlider.value = '-16'; tiltVal.textContent = '-16°';
+      sweepSpeedSlider.value = '1'; sweepSpeedVal.textContent = '1.0x';
+      sweepIntensitySlider.value = '1'; sweepIntensityVal.textContent = '1.00';
+      sweepWidthSlider.value = '240'; sweepWidthVal.textContent = '240';
+      sweepCyclesSlider.value = '2'; sweepCyclesVal.textContent = '2次';
+      sweepAngleSlider.value = '135'; sweepAngleVal.textContent = '135°';
+      sweepBeamSlider.value = '0.15'; sweepBeamVal.textContent = '0.15';
+      monoBtn.textContent = '单色: 关';
+      updateSweepBtnUI();
+      setDirection('right');
+    });
+
+    exportBtn.addEventListener('click', () => {
+      if (state.recording) return;
+      if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+        badge.textContent = '当前浏览器不支持直接录制，请用 Chrome/Edge 打开';
+        return;
+      }
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      const chunks = [];
+      const stream = canvas.captureStream(60);
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12000000 });
+
+      state.recording = true;
+      state.elapsed = 0;
+      state.liveCycles = 0;
+      state.playing = true;
+      state.lastTs = null;
+      playBtn.textContent = '暂停';
+      exportBtn.disabled = true;
+      exportBtn.textContent = '正在录制 10s...';
+      badge.textContent = '● 正在录制 1080p60 WebM...';
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '水印背景扫光_10秒_' + state.scrollDirection + '.webm';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        state.recording = false;
+        exportBtn.disabled = false;
+        exportBtn.textContent = '录制导出 10s 视频';
+        badge.textContent = '10s · 60fps · ' + DIR_LABELS[state.scrollDirection] + ' · ' + state.speed.toFixed(1) + 'x';
+      };
+
+      recorder.start();
+      setTimeout(() => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      }, DURATION * 1000);
+    });
+
+    catImg.onload = () => {
+      updateSweepBtnUI();
+      setDirection('right');
+      if (!rafStarted) {
+        rafStarted = true;
+        requestAnimationFrame(tick);
+      }
+    };
+    catImg.src = DEFAULT_WATERMARK_DATA_URI;
+  </script>
+</body>
+</html>
